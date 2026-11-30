@@ -61,6 +61,11 @@ import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import coil.compose.AsyncImage
+import com.airbnb.lottie.compose.LottieAnimation
+import com.airbnb.lottie.compose.LottieCompositionSpec
+import com.airbnb.lottie.compose.LottieConstants
+import com.airbnb.lottie.compose.animateLottieCompositionAsState
+import com.airbnb.lottie.compose.rememberLottieComposition
 import dev.project.app3.ui.theme.AppTypography
 import dev.project.app3.ui.theme.GoogleBodyFontFamily
 import dev.project.app3.ui.theme.ToyStoryFontFamily
@@ -562,146 +567,150 @@ fun DreamWishlistScreen(
 
     val totalDreamsCost = wishList.sumOf { it.priceUsd }
     val fulfilledCount = wishList.count { it.isFulfilled }
+    var showCelebrationBurst by remember { mutableStateOf(false) }
 
-    val drawingShapes = remember {
-        mutableStateListOf<DrawShape>().apply { addAll(createInitialTldrawShapes()) }
-    }
-    var isDrawingEditorOpen by remember { mutableStateOf(false) }
-
-    if (isDrawingEditorOpen) {
-        TldrawEditorScreen(
-            shapes = drawingShapes,
-            onBack = { isDrawingEditorOpen = false }
-        )
-        return
-    }
-
-    Scaffold(
-        containerColor = palette.background,
-        topBar = {
-            WishlistTopBar(
-                palette = palette,
-                isDarkTheme = isDarkTheme,
-                onToggleTheme = onToggleTheme,
-                onSendTestNotification = {
-                    triggerNotification(
-                        title = "Нагадування: Новий рік 2027 вже скоро!",
-                        description = "У твоєму вішлісті ${wishList.size} цілей. Головна мрія — NVIDIA GeForce RTX 5090 ($2,199). Накопичено: $$savedBudgetUsd."
-                    )
-                },
-                onResetDb = {
-                    dbHelper.resetDatabase()
-                    reloadFromDb()
-                },
-                fulfilledCount = fulfilledCount,
-                totalCount = wishList.size
-            )
-        },
-        floatingActionButton = {
-            FloatingActionButton(
-                onClick = { showAddWishDialog = true },
-                containerColor = palette.primaryAccent,
-                contentColor = palette.surface,
-                shape = CircleShape
-            ) {
-                Row(
-                    modifier = Modifier.padding(horizontal = 18.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+    Box(modifier = Modifier.fillMaxSize()) {
+        Scaffold(
+            containerColor = palette.background,
+            topBar = {
+                WishlistTopBar(
+                    palette = palette,
+                    isDarkTheme = isDarkTheme,
+                    onToggleTheme = onToggleTheme,
+                    onSendTestNotification = {
+                        triggerNotification(
+                            title = "Нагадування: Новий рік 2027 вже скоро!",
+                            description = "У твоєму вішлісті ${wishList.size} цілей. Головна мрія — NVIDIA GeForce RTX 5090 ($2,199). Накопичено: $$savedBudgetUsd."
+                        )
+                    },
+                    onResetDb = {
+                        dbHelper.resetDatabase()
+                        reloadFromDb()
+                    },
+                    fulfilledCount = fulfilledCount,
+                    totalCount = wishList.size
+                )
+            },
+            floatingActionButton = {
+                FloatingActionButton(
+                    onClick = { showAddWishDialog = true },
+                    containerColor = palette.primaryAccent,
+                    contentColor = palette.surface,
+                    shape = CircleShape
                 ) {
-                    Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
-                    Text("Додати", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Row(
+                        modifier = Modifier.padding(horizontal = 18.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    ) {
+                        Text("+", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                        Text("Додати", fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+            }
+        ) { innerPadding ->
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(innerPadding)
+                    .padding(horizontal = 18.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+                contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp)
+            ) {
+                item {
+                    UpcomingHolidayBanner(
+                        palette = palette,
+                        newYearCount = wishList.count { it.holiday == "Новий рік 2027" },
+                        onSelectHoliday = { selectedTab = "Новий рік 2027" },
+                        onCelebrateTap = { showCelebrationBurst = true }
+                    )
+                }
+
+                item {
+                    SavingsHeroCard(
+                        palette = palette,
+                        savedUsd = savedBudgetUsd,
+                        totalCostUsd = totalDreamsCost,
+                        onAddSavings = {
+                            val updated = savedBudgetUsd + 250
+                            dbHelper.updateSavedUsd(updated)
+                            savedBudgetUsd = updated
+                        }
+                    )
+                }
+
+                item {
+                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        items(holidayTabs) { tab ->
+                            val active = tab == selectedTab
+                            val bg by animateColorAsState(
+                                if (active) palette.primaryAccent else palette.surface,
+                                label = "tabAnim"
+                            )
+                            Surface(
+                                color = bg,
+                                shape = RoundedCornerShape(50),
+                                border = BorderStroke(1.dp, if (active) palette.primaryAccent else palette.border),
+                                modifier = Modifier.clickable { selectedTab = tab }
+                            ) {
+                                Text(
+                                    text = tab,
+                                    color = if (active) palette.surface else palette.textSecondary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
+                                )
+                            }
+                        }
+                    }
+                }
+
+                items(filteredWishes, key = { it.id }) { wish ->
+                    EditorialWishCard(
+                        wish = wish,
+                        palette = palette,
+                        currentSavings = savedBudgetUsd,
+                        onToggleFulfilled = {
+                            val newState = !wish.isFulfilled
+                            dbHelper.updateFulfilled(wish.id, newState)
+                            reloadFromDb()
+                            if (newState) {
+                                showCelebrationBurst = true
+                                triggerNotification(
+                                    title = "Мрію здійснено! ✓",
+                                    description = "Ти виконав ціль: ${wish.title} (${wish.priceLabel})."
+                                )
+                            }
+                        },
+                        onOpenDetails = { selectedWishForDialog = wish }
+                    )
                 }
             }
         }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-                .padding(horizontal = 18.dp),
-            verticalArrangement = Arrangement.spacedBy(16.dp),
-            contentPadding = PaddingValues(top = 6.dp, bottom = 92.dp)
-        ) {
-            item {
-                UpcomingHolidayBanner(
-                    palette = palette,
-                    newYearCount = wishList.count { it.holiday == "Новий рік 2027" },
-                    onSelectHoliday = { selectedTab = "Новий рік 2027" }
-                )
-            }
 
-            item {
-                AnalyticsChartCard(
-                    palette = palette,
-                    isDarkTheme = isDarkTheme
-                )
-            }
-
-            item {
-                TldrawLauncherCard(
-                    palette = palette,
-                    shapes = drawingShapes,
-                    onOpenEditor = { isDrawingEditorOpen = true }
-                )
-            }
-
-            item {
-                SavingsHeroCard(
-                    palette = palette,
-                    savedUsd = savedBudgetUsd,
-                    totalCostUsd = totalDreamsCost,
-                    onAddSavings = {
-                        val updated = savedBudgetUsd + 250
-                        dbHelper.updateSavedUsd(updated)
-                        savedBudgetUsd = updated
-                    }
-                )
-            }
-
-            item {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(holidayTabs) { tab ->
-                        val active = tab == selectedTab
-                        val bg by animateColorAsState(
-                            if (active) palette.primaryAccent else palette.surface,
-                            label = "tabAnim"
-                        )
-                        Surface(
-                            color = bg,
-                            shape = RoundedCornerShape(50),
-                            border = BorderStroke(1.dp, if (active) palette.primaryAccent else palette.border),
-                            modifier = Modifier.clickable { selectedTab = tab }
-                        ) {
-                            Text(
-                                text = tab,
-                                color = if (active) palette.surface else palette.textSecondary,
-                                fontSize = 12.sp,
-                                fontWeight = if (active) FontWeight.Bold else FontWeight.Medium,
-                                modifier = Modifier.padding(horizontal = 16.dp, vertical = 9.dp)
-                            )
-                        }
-                    }
+        if (showCelebrationBurst) {
+            val celebComposition by rememberLottieComposition(
+                LottieCompositionSpec.RawRes(R.raw.celebration_anim)
+            )
+            val celebProgress by animateLottieCompositionAsState(
+                composition = celebComposition,
+                iterations = 1
+            )
+            LaunchedEffect(celebProgress) {
+                if (celebProgress >= 0.99f && celebComposition != null) {
+                    showCelebrationBurst = false
                 }
             }
-
-            items(filteredWishes, key = { it.id }) { wish ->
-                EditorialWishCard(
-                    wish = wish,
-                    palette = palette,
-                    currentSavings = savedBudgetUsd,
-                    onToggleFulfilled = {
-                        val newState = !wish.isFulfilled
-                        dbHelper.updateFulfilled(wish.id, newState)
-                        reloadFromDb()
-                        if (newState) {
-                            triggerNotification(
-                                title = "Мрію здійснено! ✓",
-                                description = "Ти виконав ціль: ${wish.title} (${wish.priceLabel})."
-                            )
-                        }
-                    },
-                    onOpenDetails = { selectedWishForDialog = wish }
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(bottom = 80.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                LottieAnimation(
+                    composition = celebComposition,
+                    progress = { celebProgress },
+                    modifier = Modifier.size(260.dp)
                 )
             }
         }
@@ -979,8 +988,17 @@ fun WishlistTopBar(
 fun UpcomingHolidayBanner(
     palette: WishPalette,
     newYearCount: Int,
-    onSelectHoliday: () -> Unit
+    onSelectHoliday: () -> Unit,
+    onCelebrateTap: () -> Unit
 ) {
+    val giftComposition by rememberLottieComposition(
+        LottieCompositionSpec.RawRes(R.raw.gift_box_anim)
+    )
+    val giftProgress by animateLottieCompositionAsState(
+        composition = giftComposition,
+        iterations = LottieConstants.IterateForever
+    )
+
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = palette.surface,
@@ -996,10 +1014,29 @@ fun UpcomingHolidayBanner(
                         listOf(Color(0xFF1D243B), palette.surface)
                     )
                 )
-                .padding(16.dp),
-            horizontalArrangement = Arrangement.SpaceBetween,
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
+            // Безкоштовна Lottie-анімація подарунка (підходяща для WishList)
+            Surface(
+                color = Color(0xFF38BDF8).copy(alpha = 0.14f),
+                shape = RoundedCornerShape(16.dp),
+                border = BorderStroke(1.dp, Color(0xFF38BDF8).copy(alpha = 0.35f)),
+                modifier = Modifier
+                    .size(74.dp)
+                    .clip(RoundedCornerShape(16.dp))
+                    .clickable { onCelebrateTap() }
+            ) {
+                LottieAnimation(
+                    composition = giftComposition,
+                    progress = { giftProgress },
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .padding(4.dp)
+                )
+            }
+
             Column(modifier = Modifier.weight(1f)) {
                 Text(
                     text = "НАЙБЛИЖЧЕ СВЯТО",
@@ -1014,10 +1051,10 @@ fun UpcomingHolidayBanner(
                     text = "Новий рік 2027",
                     color = Color.White,
                     fontFamily = ToyStoryFontFamily,
-                    fontSize = 19.sp
+                    fontSize = 18.sp
                 )
                 Text(
-                    text = "Заплановано бажань: $newYearCount • Залишилось 41 дн.",
+                    text = "Заплановано бажань: $newYearCount • 41 дн.",
                     color = Color(0xFFCBD5E1),
                     fontFamily = GoogleBodyFontFamily,
                     fontSize = 11.sp
@@ -1032,9 +1069,9 @@ fun UpcomingHolidayBanner(
                     text = "41 ДН.",
                     color = Color(0xFF38BDF8),
                     fontFamily = GoogleBodyFontFamily,
-                    fontSize = 12.sp,
+                    fontSize = 11.sp,
                     fontWeight = FontWeight.Bold,
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp)
                 )
             }
         }
