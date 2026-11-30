@@ -6,9 +6,25 @@
 
 ## 📱 Скріншоти додатку / Screenshots
 
-| 1. Прев'ю «Малювалка» на головному екрані | 2. Повноекранний редактор «Малювалка» (tldraw style) |
-|:---:|:---:|
-| <img src="screenshots/screen_malyuvalka_card.png" width="260" alt="Прев'ю Малювалка" /> | <img src="screenshots/screen_malyuvalka_editor.png" width="260" alt="Редактор Малювалка tldraw" /> |
+| 1. Лінійна діаграма Bitcoin з 2013 | 2. Стовпчаста діаграма USD/UAH з 1996 | 3. Прев'ю «Малювалка» | 4. Редактор «Малювалка» (tldraw) |
+|:---:|:---:|:---:|:---:|
+| <img src="screenshots/screen_chart_btc_line.png" width="190" alt="Bitcoin LineChart" /> | <img src="screenshots/screen_chart_usd_bar.png" width="190" alt="USD BarChart" /> | <img src="screenshots/screen_malyuvalka_card.png" width="190" alt="Прев'ю Малювалка" /> | <img src="screenshots/screen_malyuvalka_editor.png" width="190" alt="Редактор Малювалка tldraw" /> |
+
+---
+
+## 📊 Діаграми аналітики (MPAndroidChart v4.0.1)
+
+У файлі [AnalyticsChartSection.kt](app/src/main/java/dev/project/app3/AnalyticsChartSection.kt) підключено сторонню бібліотеку **`com.github.PhilJay:MPAndroidChart:v4.0.1`** через JitPack (`settings.gradle.kts` + `app/build.gradle.kts`) та реалізовано інтерактивний блок графіків у Jetpack Compose через `AndroidView`:
+
+- **Два історичні набори даних**:
+  - **Курс Bitcoin (BTC/USD, 2013–2026)** — від `$135` до `$112,400`.
+  - **Курс Долара США (USD/UAH, 1996–2026)** — від `1.76 ₴` до `42.85 ₴`.
+- **Два типи візуалізації**:
+  - **Лінійна діаграма (`LineChart`)** з плавною кривою Безьє (`CUBIC_BEZIER`), градієнтною заливкою під графіком та лінією пікового значення (`LimitLine`).
+  - **Стовпчаста діаграма (`BarChart`)** із закругленими стовпцями (`barCornerRadius = 8f`).
+- **Інтерактивність**: масштабування щипком (`PinchZoom`), перетягування по осях, клік по точці/стовпцю (`OnChartValueSelectedListener`) із показом точного значення за рік та повноекранний режим (`⛶`).
+
+---
 
 ---
 

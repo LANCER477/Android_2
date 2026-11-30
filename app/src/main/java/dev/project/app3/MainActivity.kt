@@ -632,6 +632,13 @@ fun DreamWishlistScreen(
             }
 
             item {
+                AnalyticsChartCard(
+                    palette = palette,
+                    isDarkTheme = isDarkTheme
+                )
+            }
+
+            item {
                 TldrawLauncherCard(
                     palette = palette,
                     shapes = drawingShapes,
