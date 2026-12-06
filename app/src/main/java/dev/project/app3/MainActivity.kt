@@ -60,6 +60,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.app.ActivityCompat
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
+import androidx.core.content.ContextCompat
 import coil.compose.AsyncImage
 import com.airbnb.lottie.compose.LottieAnimation
 import com.airbnb.lottie.compose.LottieCompositionSpec
@@ -532,6 +533,11 @@ fun DreamWishlistScreen(
     var selectedTab by remember { mutableStateOf("Усі свята") }
     var selectedWishForDialog by remember { mutableStateOf<WishItem?>(null) }
     var showAddWishDialog by remember { mutableStateOf(false) }
+    var showWallpaperDialog by remember { mutableStateOf(false) }
+    val isWallpaperServiceRunning by WallpaperChangerService.isRunning.collectAsState()
+    val currentWallpaperIndex by WallpaperChangerService.currentIndex.collectAsState()
+    val currentWallpaperTitle by WallpaperChangerService.currentThemeName.collectAsState()
+    val wallpaperChangeCount by WallpaperChangerService.changeCount.collectAsState()
     var rateDialogStep by remember {
         mutableStateOf(
             if (initialShowRateDialog) RateDialogStep.TELL_US_WHAT_YOU_THINK else RateDialogStep.NONE
@@ -576,7 +582,9 @@ fun DreamWishlistScreen(
                 WishlistTopBar(
                     palette = palette,
                     isDarkTheme = isDarkTheme,
+                    isWallpaperRunning = isWallpaperServiceRunning,
                     onToggleTheme = onToggleTheme,
+                    onOpenWallpaperService = { showWallpaperDialog = true },
                     onSendTestNotification = {
                         triggerNotification(
                             title = "Нагадування: Новий рік 2027 вже скоро!",
@@ -817,6 +825,39 @@ fun DreamWishlistScreen(
         )
     }
 
+    if (showWallpaperDialog) {
+        WallpaperServiceDialog(
+            palette = palette,
+            isRunning = isWallpaperServiceRunning,
+            currentIndex = currentWallpaperIndex,
+            currentTitle = currentWallpaperTitle,
+            changeCount = wallpaperChangeCount,
+            onStartService = {
+                if (WallpaperChangerService.isRunning.value) {
+                    Toast.makeText(context, "Сервіс уже запущено", Toast.LENGTH_SHORT).show()
+                } else {
+                    val intent = Intent(context, WallpaperChangerService::class.java).apply {
+                        action = WallpaperChangerService.ACTION_START
+                    }
+                    ContextCompat.startForegroundService(context, intent)
+                    Toast.makeText(context, "Сервіс автошпалер запущено (кожні 10 с)", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onStopService = {
+                if (!WallpaperChangerService.isRunning.value) {
+                    Toast.makeText(context, "Сервіс не запущено", Toast.LENGTH_SHORT).show()
+                } else {
+                    val intent = Intent(context, WallpaperChangerService::class.java).apply {
+                        action = WallpaperChangerService.ACTION_STOP
+                    }
+                    context.startService(intent)
+                    Toast.makeText(context, "Сервіс автошпалер зупинено", Toast.LENGTH_SHORT).show()
+                }
+            },
+            onDismiss = { showWallpaperDialog = false }
+        )
+    }
+
     if (showAddWishDialog) {
         NewWishDialog(
             palette = palette,
@@ -896,7 +937,9 @@ fun DreamWishlistScreen(
 fun WishlistTopBar(
     palette: WishPalette,
     isDarkTheme: Boolean,
+    isWallpaperRunning: Boolean,
     onToggleTheme: () -> Unit,
+    onOpenWallpaperService: () -> Unit,
     onSendTestNotification: () -> Unit,
     onResetDb: () -> Unit,
     fulfilledCount: Int,
@@ -934,6 +977,23 @@ fun WishlistTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                // Кнопка сервісу зміни шпалер (кожні 10 сек)
+                Surface(
+                    color = if (isWallpaperRunning) palette.success.copy(alpha = 0.18f) else palette.surface,
+                    shape = CircleShape,
+                    border = BorderStroke(
+                        1.dp,
+                        if (isWallpaperRunning) palette.success else palette.border
+                    ),
+                    modifier = Modifier.clickable { onOpenWallpaperService() }
+                ) {
+                    Text(
+                        text = "🖼",
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+
                 // Кнопка вызова системного уведомления
                 Surface(
                     color = palette.surface,
@@ -1960,4 +2020,161 @@ private fun buildStarPath(
     }
     path.close()
     return path
+}
+
+
+// ============================================================================
+// 8. ДІАЛОГ КЕРУВАННЯ FOREGROUND СЕРВІСОМ ЗМІНИ ШПАЛЕР (КОЖНІ 10 СЕКУНД)
+// ============================================================================
+
+@Composable
+fun WallpaperServiceDialog(
+    palette: WishPalette,
+    isRunning: Boolean,
+    currentIndex: Int,
+    currentTitle: String,
+    changeCount: Int,
+    onStartService: () -> Unit,
+    onStopService: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        containerColor = palette.surface,
+        shape = RoundedCornerShape(24.dp),
+        title = {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(
+                    text = "Автошпалери",
+                    color = palette.textPrimary,
+                    fontFamily = ToyStoryFontFamily,
+                    fontSize = 22.sp
+                )
+                Text(
+                    text = "Foreground Service • зміна кожні 10 секунд",
+                    color = palette.textSecondary,
+                    fontSize = 12.sp
+                )
+            }
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                Surface(
+                    color = if (isRunning) palette.success.copy(alpha = 0.14f) else palette.surfaceVariant,
+                    shape = RoundedCornerShape(14.dp),
+                    border = BorderStroke(1.dp, if (isRunning) palette.success else palette.border)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Text(
+                            text = if (isRunning) "● Сервіс активний" else "○ Сервіс зупинено",
+                            color = if (isRunning) palette.success else palette.textSecondary,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                        Text(
+                            text = if (isRunning) {
+                                "Поточні шпалери: $currentTitle (змін: $changeCount)"
+                            } else {
+                                "Натисни «Запустити», згорни додаток — і шпалери на робочому столі оновлюватимуться кожні 10 сек."
+                            },
+                            color = palette.textPrimary,
+                            fontSize = 12.sp,
+                            lineHeight = 17.sp
+                        )
+                    }
+                }
+
+                // Превью 5 палітр шпалер
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WallpaperChangerService.WALLPAPER_PRESETS.forEachIndexed { idx, preset ->
+                        val isActive = isRunning && idx == currentIndex
+                        Box(
+                            modifier = Modifier
+                                .weight(1f)
+                                .height(42.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(
+                                            Color(preset.topColor),
+                                            Color(preset.orbPrimary),
+                                            Color(preset.bottomColor)
+                                        )
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            if (isActive) {
+                                Surface(
+                                    color = Color.Black.copy(alpha = 0.45f),
+                                    shape = CircleShape
+                                ) {
+                                    Text(
+                                        text = "✓",
+                                        color = Color.White,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
+                                    )
+                                }
+                            } else {
+                                Text(
+                                    text = "${idx + 1}",
+                                    color = Color.White.copy(alpha = 0.85f),
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                        }
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Button(
+                        onClick = onStartService,
+                        enabled = !isRunning,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.success,
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Запустити", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                    }
+
+                    Button(
+                        onClick = onStopService,
+                        enabled = isRunning,
+                        modifier = Modifier.weight(1f),
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 10.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = Color(0xFFE11D48),
+                            contentColor = Color.White
+                        )
+                    ) {
+                        Text("Зупинити", fontWeight = FontWeight.Bold, fontSize = 12.sp, maxLines = 1)
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onDismiss) {
+                Text("Закрити", color = palette.textSecondary)
+            }
+        }
+    )
 }

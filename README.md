@@ -6,9 +6,28 @@
 
 ## 📱 Скріншоти додатку / Screenshots
 
-| 1. Lottie-анімація подарунка на банері | 2. Святкова Lottie-анімація (Конфетті) |
+| 1. Діалог керування сервісом («Автошпалери») | 2. Шпалери #3 — Вогняний Захід (`22:04:51`) | 3. Шпалери #4 — Новий Рік 2027 (`22:05:01`, +10 с) |
+|:---:|:---:|:---:|
+| <img src="screenshots/screen_wallpaper_dialog.png" width="220" alt="Wallpaper Service Dialog" /> | <img src="screenshots/screen_wallpaper_1.png" width="220" alt="Wallpaper 1" /> | <img src="screenshots/screen_wallpaper_2.png" width="220" alt="Wallpaper 2" /> |
+
+| 4. Lottie-анімація подарунка на банері | 5. Святкова Lottie-анімація (Конфетті) |
 |:---:|:---:|
 | <img src="screenshots/screen_lottie.png" width="240" alt="Lottie Gift Box" /> | <img src="screenshots/screen_lottie_celebration.png" width="240" alt="Lottie Celebration" /> |
+
+---
+
+## 🖼️ Foreground Service: автоматична зміна шпалер кожні 10 секунд
+
+Реалізовано **варіант №1** — фоновий сервіс ([WallpaperChangerService.kt](app/src/main/java/dev/project/app3/WallpaperChangerService.kt)), який автоматично змінює шпалери робочого столу кожні **10 секунд**:
+
+1. **Foreground Service (`specialUse`)**:
+   - У [AndroidManifest.xml](app/src/main/AndroidManifest.xml) додано дозволи `SET_WALLPAPER`, `FOREGROUND_SERVICE`, `FOREGROUND_SERVICE_SPECIAL_USE` та зареєстровано сервіс із `android:foregroundServiceType="specialUse"` і `PROPERTY_SPECIAL_USE_FGS_SUBTYPE`.
+   - Постійне системне сповіщення (`NotificationChannel` + `NotificationCompat.Builder`) показує активну тему, час останньої зміни, відкриває додаток по натисканню (`PendingIntent`) та має кнопку швидкої зупинки **«Зупинити»**.
+2. **Періодичне оновлення шпалер (`Handler` + `ExecutorService` + `WallpaperManager`)**:
+   - Кожні `10_000 мс` планується зміна на наступну з 5 градієнтних тем (*Космічний Неон*, *Смарагдова Аврора*, *Вогняний Захід*, *Новий Рік 2027*, *Кіберпанк Хвиля*).
+   - Рендеринг бітмапи та виклик `WallpaperManager.setBitmap(..., FLAG_SYSTEM)` виконуються у фоновому потоці (`ExecutorService`) без блокування UI.
+3. **Керування з інтерфейсу додатку**:
+   - У верхній панелі `WishlistTopBar` додано кнопку **🖼** (підсвічується зеленим під час роботи сервісу), яка відкриває `WallpaperServiceDialog` зі статусом, лічильником змін, прев'ю палітр і кнопками **«Запустити»** / **«Зупинити»**.
 
 ---
 
