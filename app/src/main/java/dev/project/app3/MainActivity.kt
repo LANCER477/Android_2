@@ -5,12 +5,9 @@ import android.annotation.SuppressLint
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.content.ActivityNotFoundException
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.database.sqlite.SQLiteDatabase
-import android.database.sqlite.SQLiteOpenHelper
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -67,9 +64,16 @@ import com.airbnb.lottie.compose.LottieCompositionSpec
 import com.airbnb.lottie.compose.LottieConstants
 import com.airbnb.lottie.compose.animateLottieCompositionAsState
 import com.airbnb.lottie.compose.rememberLottieComposition
+import dev.project.app3.data.WalletEntity
+import dev.project.app3.data.WishlistDatabase
+import dev.project.app3.data.toEntity
+import dev.project.app3.data.toWishItem
 import dev.project.app3.ui.theme.AppTypography
 import dev.project.app3.ui.theme.GoogleBodyFontFamily
 import dev.project.app3.ui.theme.ToyStoryFontFamily
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
@@ -126,241 +130,8 @@ val LightWishPalette = WishPalette(
 )
 
 // ============================================================================
-// 2. ЛОКАЛЬНАЯ БАЗА ДАННЫХ SQLITE
+// 2. ЛОКАЛЬНА БАЗА ДАНИХ — JETPACK ROOM (див. data/WishlistRoomDatabase.kt)
 // ============================================================================
-
-class WishlistDbHelper(context: Context) :
-    SQLiteOpenHelper(context, DATABASE_NAME, null, DATABASE_VERSION) {
-
-    companion object {
-        private const val DATABASE_NAME = "wishlist_storage.db"
-        private const val DATABASE_VERSION = 1
-
-        private const val TABLE_WISHES = "wishes"
-        private const val COL_ID = "id"
-        private const val COL_TITLE = "title"
-        private const val COL_BRAND = "brand_tag"
-        private const val COL_CATEGORY = "category"
-        private const val COL_HOLIDAY = "holiday"
-        private const val COL_PRICE_USD = "price_usd"
-        private const val COL_PRICE_LABEL = "price_label"
-        private const val COL_DESC = "description"
-        private const val COL_IMAGE_URL = "image_url"
-        private const val COL_COLOR = "brand_color"
-        private const val COL_FULFILLED = "is_fulfilled"
-
-        private const val TABLE_WALLET = "wallet_state"
-        private const val COL_WALLET_ID = "id"
-        private const val COL_SAVED_USD = "saved_usd"
-    }
-
-    override fun onCreate(db: SQLiteDatabase) {
-        val createWishesSql = """
-            CREATE TABLE $TABLE_WISHES (
-                $COL_ID INTEGER PRIMARY KEY AUTOINCREMENT,
-                $COL_TITLE TEXT NOT NULL,
-                $COL_BRAND TEXT NOT NULL,
-                $COL_CATEGORY TEXT NOT NULL,
-                $COL_HOLIDAY TEXT NOT NULL,
-                $COL_PRICE_USD INTEGER NOT NULL,
-                $COL_PRICE_LABEL TEXT NOT NULL,
-                $COL_DESC TEXT NOT NULL,
-                $COL_IMAGE_URL TEXT NOT NULL,
-                $COL_COLOR INTEGER NOT NULL,
-                $COL_FULFILLED INTEGER NOT NULL DEFAULT 0
-            )
-        """.trimIndent()
-
-        val createWalletSql = """
-            CREATE TABLE $TABLE_WALLET (
-                $COL_WALLET_ID INTEGER PRIMARY KEY,
-                $COL_SAVED_USD INTEGER NOT NULL
-            )
-        """.trimIndent()
-
-        db.execSQL(createWishesSql)
-        db.execSQL(createWalletSql)
-
-        val walletValues = ContentValues().apply {
-            put(COL_WALLET_ID, 1)
-            put(COL_SAVED_USD, 1650)
-        }
-        db.insert(TABLE_WALLET, null, walletValues)
-
-        seedDefaultWishes(db)
-    }
-
-    override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_WISHES")
-        db.execSQL("DROP TABLE IF EXISTS $TABLE_WALLET")
-        onCreate(db)
-    }
-
-    private fun seedDefaultWishes(db: SQLiteDatabase) {
-        val defaults = listOf(
-            WishItem(
-                title = "NVIDIA GeForce RTX 5090 Founders Edition",
-                brandTag = "NVIDIA • 32GB GDDR7",
-                category = "Залізо",
-                holiday = "Новий рік 2027",
-                priceUsd = 2199,
-                priceLabel = "$2,199",
-                description = "Флагманська відеокарта на архітектурі Blackwell із 32 ГБ пам'яті GDDR7 та підтримкою DLSS 4. Максимальний FPS у 4K з повним трасуванням променів.",
-                imageUrl = "https://images.unsplash.com/photo-1591488320449-011701bb6704?auto=format&fit=crop&w=800&q=80",
-                brandColor = Color(0xFF76B900),
-                isFulfilled = false
-            ),
-            WishItem(
-                title = "Підписка Claude Max (20x Pro Usage)",
-                brandTag = "ANTHROPIC • AI MAX",
-                category = "Софт та ШІ",
-                holiday = "Новий рік 2027",
-                priceUsd = 200,
-                priceLabel = "$200 / міс",
-                description = "Найпотужніший тарифний план Anthropic із максимальними лімітами запитів, пріоритетним доступом до флагманських моделей та роботою з великими проєктами.",
-                imageUrl = "https://images.unsplash.com/photo-1677442136019-21780ecad995?auto=format&fit=crop&w=800&q=80",
-                brandColor = Color(0xFFD97757),
-                isFulfilled = true
-            ),
-            WishItem(
-                title = "VIP-квиток на WWE WrestleMania (Ringside)",
-                brandTag = "WWE • RINGSIDE VIP",
-                category = "Івенти",
-                holiday = "День народження",
-                priceUsd = 1450,
-                priceLabel = "$1,450",
-                description = "Місце біля самого рингу на головному шоу року WWE. Жива енергетика арени, виходи суперзірок, піротехніка та колекційний мерч у VIP-пакеті.",
-                imageUrl = "https://images.unsplash.com/photo-1540747913346-19e32dc3e97e?auto=format&fit=crop&w=800&q=80",
-                brandColor = Color(0xFFE11D48),
-                isFulfilled = false
-            ),
-            WishItem(
-                title = "ASUS ROG Swift OLED PG32UCDM (32\" 4K)",
-                brandTag = "ASUS ROG • 240Hz OLED",
-                category = "Залізо",
-                holiday = "Новий рік 2027",
-                priceUsd = 1299,
-                priceLabel = "$1,299",
-                description = "32-дюймовий QD-OLED монітор у пару до RTX 5090: роздільна здатність 4K, частота оновлення 240 Гц, відгук 0.03 мс та ідеальний чорний колір.",
-                imageUrl = "https://images.unsplash.com/photo-1527443224154-c4a3942d3acf?auto=format&fit=crop&w=800&q=80",
-                brandColor = Color(0xFF2563EB),
-                isFulfilled = false
-            ),
-            WishItem(
-                title = "Крісло Herman Miller × Logitech G Embody",
-                brandTag = "HERMAN MILLER • PRO",
-                category = "Комфорт",
-                holiday = "День народження",
-                priceUsd = 1795,
-                priceLabel = "$1,795",
-                description = "Ергономічне крісло преміум-класу з динамічною підтримкою хребта та охолоджуючою піною для багатогодинного кодингу та ігрових сесій без втоми.",
-                imageUrl = "https://images.unsplash.com/photo-1505843490538-5133c6c7d0e1?auto=format&fit=crop&w=800&q=80",
-                brandColor = Color(0xFF0891B2),
-                isFulfilled = false
-            )
-        )
-
-        defaults.forEach { item ->
-            db.insert(TABLE_WISHES, null, itemToContentValues(item))
-        }
-    }
-
-    private fun itemToContentValues(item: WishItem): ContentValues {
-        return ContentValues().apply {
-            put(COL_TITLE, item.title)
-            put(COL_BRAND, item.brandTag)
-            put(COL_CATEGORY, item.category)
-            put(COL_HOLIDAY, item.holiday)
-            put(COL_PRICE_USD, item.priceUsd)
-            put(COL_PRICE_LABEL, item.priceLabel)
-            put(COL_DESC, item.description)
-            put(COL_IMAGE_URL, item.imageUrl)
-            put(COL_COLOR, item.brandColor.toArgb())
-            put(COL_FULFILLED, if (item.isFulfilled) 1 else 0)
-        }
-    }
-
-    fun getAllWishes(): List<WishItem> {
-        val list = mutableListOf<WishItem>()
-        val db = readableDatabase
-        val cursor = db.query(
-            TABLE_WISHES,
-            null,
-            null,
-            null,
-            null,
-            null,
-            "$COL_ID ASC"
-        )
-        cursor.use {
-            while (it.moveToNext()) {
-                list.add(
-                    WishItem(
-                        id = it.getLong(it.getColumnIndexOrThrow(COL_ID)),
-                        title = it.getString(it.getColumnIndexOrThrow(COL_TITLE)),
-                        brandTag = it.getString(it.getColumnIndexOrThrow(COL_BRAND)),
-                        category = it.getString(it.getColumnIndexOrThrow(COL_CATEGORY)),
-                        holiday = it.getString(it.getColumnIndexOrThrow(COL_HOLIDAY)),
-                        priceUsd = it.getInt(it.getColumnIndexOrThrow(COL_PRICE_USD)),
-                        priceLabel = it.getString(it.getColumnIndexOrThrow(COL_PRICE_LABEL)),
-                        description = it.getString(it.getColumnIndexOrThrow(COL_DESC)),
-                        imageUrl = it.getString(it.getColumnIndexOrThrow(COL_IMAGE_URL)),
-                        brandColor = Color(it.getInt(it.getColumnIndexOrThrow(COL_COLOR))),
-                        isFulfilled = it.getInt(it.getColumnIndexOrThrow(COL_FULFILLED)) == 1
-                    )
-                )
-            }
-        }
-        return list
-    }
-
-    fun insertWish(item: WishItem): Long {
-        return writableDatabase.insert(TABLE_WISHES, null, itemToContentValues(item))
-    }
-
-    fun updateFulfilled(id: Long, isFulfilled: Boolean) {
-        val values = ContentValues().apply {
-            put(COL_FULFILLED, if (isFulfilled) 1 else 0)
-        }
-        writableDatabase.update(TABLE_WISHES, values, "$COL_ID = ?", arrayOf(id.toString()))
-    }
-
-    fun deleteWish(id: Long) {
-        writableDatabase.delete(TABLE_WISHES, "$COL_ID = ?", arrayOf(id.toString()))
-    }
-
-    fun getSavedUsd(): Int {
-        val cursor = readableDatabase.query(
-            TABLE_WALLET,
-            arrayOf(COL_SAVED_USD),
-            "$COL_WALLET_ID = 1",
-            null,
-            null,
-            null,
-            null
-        )
-        cursor.use {
-            if (it.moveToFirst()) {
-                return it.getInt(0)
-            }
-        }
-        return 1650
-    }
-
-    fun updateSavedUsd(newAmount: Int) {
-        val values = ContentValues().apply {
-            put(COL_SAVED_USD, newAmount)
-        }
-        writableDatabase.update(TABLE_WALLET, values, "$COL_WALLET_ID = 1", null)
-    }
-
-    fun resetDatabase() {
-        val db = writableDatabase
-        db.delete(TABLE_WISHES, null, null)
-        updateSavedUsd(1650)
-        seedDefaultWishes(db)
-    }
-}
 
 // ============================================================================
 // 3. СИСТЕМНЫЕ УВЕДОМЛЕНИЯ (ПРАКТИКА)
@@ -502,7 +273,8 @@ fun DreamWishlistScreen(
     onMarkRateCompleted: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val dbHelper = remember { WishlistDbHelper(context) }
+    val dao = remember { WishlistDatabase.getInstance(context).wishlistDao() }
+    val coroutineScope = rememberCoroutineScope()
 
     val permissionLauncher = rememberLauncherForActivityResult(
         ActivityResultContracts.RequestPermission()
@@ -517,6 +289,9 @@ fun DreamWishlistScreen(
     }
 
     LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            WishlistDatabase.seedIfEmpty(dao)
+        }
         createWishNotificationChannel(context)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
             ActivityCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS)
@@ -526,8 +301,10 @@ fun DreamWishlistScreen(
         }
     }
 
-    val wishList = remember { mutableStateListOf<WishItem>().apply { addAll(dbHelper.getAllWishes()) } }
-    var savedBudgetUsd by remember { mutableIntStateOf(dbHelper.getSavedUsd()) }
+    val wishEntities by dao.observeAllWishes().collectAsState(initial = emptyList())
+    val wishList = remember(wishEntities) { wishEntities.map { it.toWishItem() } }
+    val savedBudgetUsdNullable by dao.observeSavedUsd().collectAsState(initial = 1650)
+    val savedBudgetUsd = savedBudgetUsdNullable ?: 1650
 
     val holidayTabs = listOf("Усі свята", "Новий рік 2027", "День народження", "Виконані")
     var selectedTab by remember { mutableStateOf("Усі свята") }
@@ -544,12 +321,6 @@ fun DreamWishlistScreen(
         )
     }
     var selectedStarRating by remember { mutableIntStateOf(0) }
-
-    fun reloadFromDb() {
-        wishList.clear()
-        wishList.addAll(dbHelper.getAllWishes())
-        savedBudgetUsd = dbHelper.getSavedUsd()
-    }
 
     fun triggerNotification(title: String, description: String) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
@@ -592,8 +363,9 @@ fun DreamWishlistScreen(
                         )
                     },
                     onResetDb = {
-                        dbHelper.resetDatabase()
-                        reloadFromDb()
+                        coroutineScope.launch(Dispatchers.IO) {
+                            WishlistDatabase.resetToDefaults(dao)
+                        }
                     },
                     fulfilledCount = fulfilledCount,
                     totalCount = wishList.size
@@ -641,8 +413,9 @@ fun DreamWishlistScreen(
                         totalCostUsd = totalDreamsCost,
                         onAddSavings = {
                             val updated = savedBudgetUsd + 250
-                            dbHelper.updateSavedUsd(updated)
-                            savedBudgetUsd = updated
+                            coroutineScope.launch(Dispatchers.IO) {
+                                dao.upsertWallet(WalletEntity(id = 1, savedUsd = updated))
+                            }
                         }
                     )
                 }
@@ -680,8 +453,9 @@ fun DreamWishlistScreen(
                         currentSavings = savedBudgetUsd,
                         onToggleFulfilled = {
                             val newState = !wish.isFulfilled
-                            dbHelper.updateFulfilled(wish.id, newState)
-                            reloadFromDb()
+                            coroutineScope.launch(Dispatchers.IO) {
+                                dao.updateFulfilled(wish.id, newState)
+                            }
                             if (newState) {
                                 showCelebrationBurst = true
                                 triggerNotification(
@@ -791,8 +565,9 @@ fun DreamWishlistScreen(
                 Button(
                     onClick = {
                         val newState = !wish.isFulfilled
-                        dbHelper.updateFulfilled(wish.id, newState)
-                        reloadFromDb()
+                        coroutineScope.launch(Dispatchers.IO) {
+                            dao.updateFulfilled(wish.id, newState)
+                        }
                         if (newState) {
                             triggerNotification(
                                 title = "Мрію здійснено! ✓",
@@ -814,8 +589,9 @@ fun DreamWishlistScreen(
             dismissButton = {
                 TextButton(
                     onClick = {
-                        dbHelper.deleteWish(wish.id)
-                        reloadFromDb()
+                        coroutineScope.launch(Dispatchers.IO) {
+                            dao.deleteWishById(wish.id)
+                        }
                         selectedWishForDialog = null
                     }
                 ) {
@@ -862,10 +638,11 @@ fun DreamWishlistScreen(
         NewWishDialog(
             palette = palette,
             onCreate = { newItem ->
-                dbHelper.insertWish(newItem)
-                reloadFromDb()
+                coroutineScope.launch(Dispatchers.IO) {
+                    dao.insertWish(newItem.toEntity())
+                }
                 triggerNotification(
-                    title = "Нове бажання збережено в БД!",
+                    title = "Нове бажання збережено в Room DB!",
                     description = "${newItem.title} (${newItem.priceLabel}) — свято: ${newItem.holiday}."
                 )
                 showAddWishDialog = false
@@ -966,7 +743,7 @@ fun WishlistTopBar(
                     letterSpacing = 0.3.sp
                 )
                 Text(
-                    text = "SQLite • Виконано $fulfilledCount з $totalCount",
+                    text = "Room DB • Виконано $fulfilledCount з $totalCount",
                     color = palette.textSecondary,
                     fontFamily = GoogleBodyFontFamily,
                     fontSize = 11.sp
@@ -1169,7 +946,7 @@ fun SavingsHeroCard(
             ) {
                 Column {
                     Text(
-                        text = "МОЯ СКАРБНИЧКА (SQLITE)",
+                        text = "МОЯ СКАРБНИЧКА (ROOM)",
                         color = palette.textSecondary,
                         fontFamily = GoogleBodyFontFamily,
                         fontSize = 10.sp,

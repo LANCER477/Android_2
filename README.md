@@ -16,6 +16,21 @@
 
 ---
 
+## 🗄️ База даних Jetpack Room (`androidx.room:2.8.5` + KSP)
+
+Локальне збереження бажань та балансу скарбнички переведено на офіційну ORM-бібліотеку **Jetpack Room** ([WishlistRoomDatabase.kt](app/src/main/java/dev/project/app3/data/WishlistRoomDatabase.kt)):
+
+1. **Сутності (`@Entity`)**:
+   - `WishEntity` (`wishes`) — зберігає `id`, назву, бейдж бренду, категорію, свято, вартість, опис, URL зображення, колір та статус виконання.
+   - `WalletEntity` (`wallet_state`) — зберігає поточний баланс скарбнички (`saved_usd`, стартово `$1,650`).
+2. **Інтерфейс доступу до даних (`@Dao` — `WishlistDao`)**:
+   - Реактивне спостереження через Kotlin **`Flow`** (`observeAllWishes()`, `observeSavedUsd()`), яке автоматично оновлює Jetpack Compose UI при будь-якій зміні в БД.
+   - Повний набір `suspend` CRUD-операцій: `insertWish`, `insertAllWishes`, `updateFulfilled`, `deleteWishById`, `clearAllWishes`, `upsertWallet`.
+3. **База даних (`@Database` — `WishlistDatabase`)**:
+   - Singleton `Room.databaseBuilder(..., "wishlist_room.db")`, первинне наповнення (`seedIfEmpty`) та скидання до стартового стану (`resetToDefaults`).
+
+---
+
 ## 🖼️ Foreground Service: автоматична зміна шпалер кожні 10 секунд
 
 Реалізовано **варіант №1** — фоновий сервіс ([WallpaperChangerService.kt](app/src/main/java/dev/project/app3/WallpaperChangerService.kt)), який автоматично змінює шпалери робочого столу кожні **10 секунд**:
