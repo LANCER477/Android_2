@@ -355,6 +355,9 @@ fun DreamWishlistScreen(
                     isDarkTheme = isDarkTheme,
                     isWallpaperRunning = isWallpaperServiceRunning,
                     onToggleTheme = onToggleTheme,
+                    onOpenMurzikGame = {
+                        context.startActivity(Intent(context, MurzikActivity::class.java))
+                    },
                     onOpenWallpaperService = { showWallpaperDialog = true },
                     onSendTestNotification = {
                         triggerNotification(
@@ -716,6 +719,7 @@ fun WishlistTopBar(
     isDarkTheme: Boolean,
     isWallpaperRunning: Boolean,
     onToggleTheme: () -> Unit,
+    onOpenMurzikGame: () -> Unit,
     onOpenWallpaperService: () -> Unit,
     onSendTestNotification: () -> Unit,
     onResetDb: () -> Unit,
@@ -754,6 +758,20 @@ fun WishlistTopBar(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(7.dp)
             ) {
+                // Кнопка ДЗ на багатопоточність («Котик Мурзик»)
+                Surface(
+                    color = palette.surface,
+                    shape = CircleShape,
+                    border = BorderStroke(1.dp, palette.border),
+                    modifier = Modifier.clickable { onOpenMurzikGame() }
+                ) {
+                    Text(
+                        text = "🐱",
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 6.dp)
+                    )
+                }
+
                 // Кнопка сервісу зміни шпалер (кожні 10 сек)
                 Surface(
                     color = if (isWallpaperRunning) palette.success.copy(alpha = 0.18f) else palette.surface,
