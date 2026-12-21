@@ -1,3 +1,14 @@
+# 🐾 Практика 1 (Volley): Cat Facts & Random Cat Photos
+
+Реалізовано активність [CatFactsVolleyActivity.kt](app/src/main/java/dev/project/app3/CatFactsVolleyActivity.kt) із використанням бібліотеки **Volley (`com.android.volley:volley:1.2.1`)**:
+- **Кнопка** → під нею **текстове поле** з випадковим фактом про котів (`JsonObjectRequest` → `https://catfact.ninja/fact`) + **зображення кота** (`JsonArrayRequest` → `https://api.thecatapi.com/v1/images/search` + `ImageRequest` для завантаження `Bitmap`).
+
+<p align="center">
+  <img src="screenshots/screen_volley_cats.png" width="260" alt="Cat Facts Volley" />
+</p>
+
+---
+
 # 🐱 ДЗ на багатопоточність в Android — «Котик хоче жерти!»
 
 Android-додаток на **Kotlin + Jetpack Compose + Material 3**, у якому потрібно врятувати голодного котика Мурзика від голодної смерті за 30 секунд за допомогою багатопоточності (Coroutines + `synchronized`).

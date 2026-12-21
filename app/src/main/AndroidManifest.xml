@@ -47,6 +47,12 @@
             android:exported="true"
             android:label="Котик Мурзик"
             android:theme="@style/Theme.App3" />
+
+        <activity
+            android:name=".CatFactsVolleyActivity"
+            android:exported="true"
+            android:label="Cat Facts Volley"
+            android:theme="@style/Theme.App3" />
     </application>
 
 </manifest>
